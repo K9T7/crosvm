@@ -633,7 +633,7 @@ impl Frontend {
                 };
 
                 self.virtio_gpu
-                    .resource_create_3d(resource_id, resource_create_3d)
+                    .resource_create_2d(resource_id, resource_create_3d)
             }
             GpuCommand::ResourceUnref(info) => {
                 self.virtio_gpu

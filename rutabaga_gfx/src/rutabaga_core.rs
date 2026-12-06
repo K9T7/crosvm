@@ -805,6 +805,37 @@ impl Rutabaga {
         Ok(())
     }
 
+    pub fn resource_create_2d(
+        &mut self,
+        resource_id: u32,
+        resource_create_3d: ResourceCreate3D,
+    ) -> RutabagaResult<()> {
+        let component_type =
+            if self.components.contains_key(
+                &RutabagaComponentType::Rutabaga2D
+            ) {
+                log::info!(
+                    "GPU-2D-FIX: software resource {}",
+                    resource_id
+                );
+                RutabagaComponentType::Rutabaga2D
+            } else {
+                self.classic_component()
+            };
+        let component = self
+            .components
+            .get_mut(&component_type)
+            .ok_or(RutabagaError::InvalidComponent)?;
+
+        if self.resources.contains_key(&resource_id) {
+            return Err(RutabagaError::InvalidResourceId);
+        }
+
+        let resource = component.create_3d(resource_id, resource_create_3d)?;
+        self.resources.insert(resource_id, resource);
+        Ok(())
+    }
+
     /// Creates and imports to a resource with the external `import_handle` and the `import_data`
     /// metadata.
     pub fn resource_import(
@@ -1549,6 +1580,9 @@ impl RutabagaBuilder {
         if self.default_component == RutabagaComponentType::Rutabaga2D
             || (self.default_component == RutabagaComponentType::Gfxstream
                 && gfxstream_2d_fallback())
+            || (self.default_component == RutabagaComponentType::VirglRenderer
+                && capset_enabled(RUTABAGA_CAPSET_DRM)
+                && !capset_enabled(RUTABAGA_CAPSET_VIRGL2))
         {
             let rutabaga_2d = Rutabaga2D::init(fence_handler.clone())?;
             rutabaga_components.insert(RutabagaComponentType::Rutabaga2D, rutabaga_2d);
