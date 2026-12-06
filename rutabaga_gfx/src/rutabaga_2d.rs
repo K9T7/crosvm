@@ -201,20 +201,20 @@ impl RutabagaComponent for Rutabaga2D {
             return Ok(());
         }
 
-        let mut info_2d = resource
+        let info_2d = resource
             .info_2d
-            .take()
+            .as_mut()
             .ok_or(RutabagaError::Invalid2DInfo)?;
 
         let iovecs = resource
             .backing_iovecs
-            .take()
+            .as_ref()
             .ok_or(RutabagaError::InvalidIovec)?;
 
         // All offical virtio_gpu formats are 4 bytes per pixel.
         let resource_bpp = 4;
         let mut src_slices = Vec::with_capacity(iovecs.len());
-        for iovec in &iovecs {
+        for iovec in iovecs {
             // SAFETY:
             // Safe because Rutabaga users should have already checked the iovecs.
             let slice = unsafe { std::slice::from_raw_parts(iovec.base as *mut u8, iovec.len) };
@@ -223,6 +223,14 @@ impl RutabagaComponent for Rutabaga2D {
 
         let src_stride = resource_bpp * info_2d.width;
         let src_offset = transfer.offset;
+        static WC: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        if WC.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 16 {
+            eprintln!("GPU-V3-WRITE: resource={} x={} y={} w={} h={} offset={} stride={} source_nonzero={}",
+                resource.resource_id, transfer.x, transfer.y, transfer.w, transfer.h,
+                transfer.offset, src_stride,
+                src_slices.iter().any(|s| s.iter().any(|b| *b != 0)));
+        }
 
         let dst_stride = resource_bpp * info_2d.width;
         let dst_offset = 0;
@@ -242,8 +250,6 @@ impl RutabagaComponent for Rutabaga2D {
             &src_slices,
         )?;
 
-        resource.info_2d = Some(info_2d);
-        resource.backing_iovecs = Some(iovecs);
         Ok(())
     }
 
@@ -254,9 +260,9 @@ impl RutabagaComponent for Rutabaga2D {
         transfer: Transfer3D,
         buf: Option<IoSliceMut>,
     ) -> RutabagaResult<()> {
-        let mut info_2d = resource
+        let info_2d = resource
             .info_2d
-            .take()
+            .as_mut()
             .ok_or(RutabagaError::Invalid2DInfo)?;
 
         // All offical virtio_gpu formats are 4 bytes per pixel.
@@ -265,6 +271,13 @@ impl RutabagaComponent for Rutabaga2D {
         let src_offset = 0;
         let dst_offset = 0;
 
+        static RC: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        if RC.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 16 {
+            eprintln!("GPU-V3-READ: resource={} x={} y={} w={} h={} stride={} host_nonzero={}",
+                resource.resource_id, transfer.x, transfer.y, transfer.w, transfer.h,
+                transfer.stride, info_2d.host_mem.iter().any(|b| *b != 0));
+        }
         let dst_slice = buf.ok_or(RutabagaError::SpecViolation(
             "need a destination slice for transfer read",
         ))?;
@@ -284,7 +297,6 @@ impl RutabagaComponent for Rutabaga2D {
             &[info_2d.host_mem.as_mut_slice()],
         )?;
 
-        resource.info_2d = Some(info_2d);
         Ok(())
     }
 
