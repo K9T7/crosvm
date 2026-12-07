@@ -49,7 +49,7 @@ fn transfer_2d(
     let dst_resource_offset = dst_offset + (rect_y * dst_stride) + (rect_x * bytes_per_pixel);
 
     let src_stride = src_stride as u64;
-    let src_resource_offset = src_offset + (rect_y * src_stride) + (rect_x * bytes_per_pixel);
+    let src_resource_offset = src_offset; // Absolute offset of first source pixel.
 
     let mut next_src;
     let mut next_line;
@@ -226,7 +226,7 @@ impl RutabagaComponent for Rutabaga2D {
         static WC: std::sync::atomic::AtomicUsize =
             std::sync::atomic::AtomicUsize::new(0);
         if WC.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 16 {
-            eprintln!("GPU-V3-WRITE: resource={} x={} y={} w={} h={} offset={} stride={} source_nonzero={}",
+            eprintln!("GPU-V3-WRITE: GPU-V4-OFFSET resource={} x={} y={} w={} h={} offset={} stride={} source_nonzero={}",
                 resource.resource_id, transfer.x, transfer.y, transfer.w, transfer.h,
                 transfer.offset, src_stride,
                 src_slices.iter().any(|s| s.iter().any(|b| *b != 0)));
@@ -268,7 +268,8 @@ impl RutabagaComponent for Rutabaga2D {
         // All offical virtio_gpu formats are 4 bytes per pixel.
         let resource_bpp = 4;
         let src_stride = resource_bpp * info_2d.width;
-        let src_offset = 0;
+        let src_offset = u64::from(transfer.y) * u64::from(src_stride)
+            + u64::from(transfer.x) * u64::from(resource_bpp);
         let dst_offset = 0;
 
         static RC: std::sync::atomic::AtomicUsize =
